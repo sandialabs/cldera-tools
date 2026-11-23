@@ -231,12 +231,15 @@ Field Field::clone() const {
   f.m_part_offsets = m_part_offsets;
   f.m_committed = true;
   f.m_read_only = false; // A clone owns its memory, and is always writable
+  f.m_attributes = m_attributes;
   f.m_data_nonconst.resize(m_nparts);
   f.m_data.resize(m_nparts);
 
   for (int i=0; i<m_nparts; ++i) {
     auto iname = m_name + "_" + std::to_string(i);
-    f.m_data_nonconst[i] = view_1d_host<char> (iname,size_of(m_data_type)*part_layout(i).size());
+    // Use alloc_size (not size): the clone keeps m_part_dim_alloc_size, so its
+    // parts must be allocated like in commit(), and match the source views.
+    f.m_data_nonconst[i] = view_1d_host<char> (iname,size_of(m_data_type)*part_layout(i).alloc_size());
     f.m_data[i] = f.m_data_nonconst[i];
     Kokkos::deep_copy(f.m_data_nonconst[i],m_data[i]);
   }

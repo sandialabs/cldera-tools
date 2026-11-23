@@ -3,6 +3,8 @@
 
 #include <ekat/ekat_assert.hpp>
 
+#include <sstream>
+
 namespace cldera {
 
 FieldBoundedMaskedIntegral::
@@ -16,6 +18,18 @@ FieldBoundedMaskedIntegral (const ekat::Comm& comm,
     m_bounds.min = vec[0];
     m_bounds.max = vec[1];
   }
+}
+
+std::string FieldBoundedMaskedIntegral::
+describe () const {
+  auto d = FieldMaskedIntegral::describe();
+  if (m_has_bounds) {
+    std::ostringstream ss;
+    ss << ", valid_bounds=[" << m_bounds.min << "," << m_bounds.max << "]]";
+    d.pop_back(); // Remove trailing ']'
+    d += ss.str();
+  }
+  return d;
 }
 
 void FieldBoundedMaskedIntegral::

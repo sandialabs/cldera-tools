@@ -55,6 +55,75 @@ public:
 
 protected:
 
+  // Metadata: with average=true (weighted or not) the units are preserved.
+  // A weighted, non-averaged contraction is an integral: units are field*weight.
+  std::string compute_units () const override {
+    if (m_use_weight and not m_average) {
+      const auto& wname = m_params.get<std::string>("weight_field");
+      const auto wunits = m_aux_fields.count(wname)==1 ? m_aux_fields.at(wname).units() : "";
+      return multiply_units(m_field.units(),wunits);
+    }
+    return m_field.units();
+  }
+
+  std::string describe () const override {
+    std::string d = type() + "[levels=" + std::to_string(m_lev_idx_bounds.min)
+                  + "-" + std::to_string(m_lev_idx_bounds.max);
+    if (m_use_weight) {
+      d += ", weight=" + m_params.get<std::string>("weight_field");
+    }
+    d += m_average ? ", average]" : ", sum]";
+    return d;
+  }
+
+  // Say which levels were used in long_name/cell_methods, since otherwise stats
+  // of the same field over different level ranges are indistinguishable there.
+  // Level indices are 0-based, as in level_bounds. A full-column contraction
+  // gets no level info. A single-level contraction is just a selection of that
+  // level (unless it is a weighted sum, which multiplies by the weight).
+  bool single_level () const { return m_lev_idx_bounds.min==m_lev_idx_bounds.max; }
+
+  bool full_column () const {
+    const auto& fl = m_field.layout();
+    const auto nlevs = fl.dims()[fl.dim_idx(vert_dim_name())];
+    return m_lev_idx_bounds.min==0 and m_lev_idx_bounds.max==nlevs-1;
+  }
+
+  std::string vert_dim_name () const {
+    return m_field.layout().has_dim_name("ilev") ? "ilev" : "lev";
+  }
+
+  // E.g. "model level 19", "model levels 15-21", "interface level 72"
+  std::string level_label () const {
+    std::string l = vert_dim_name()=="ilev" ? "interface level" : "model level";
+    if (single_level()) {
+      return l + " " + std::to_string(m_lev_idx_bounds.min);
+    }
+    return l + "s " + std::to_string(m_lev_idx_bounds.min)
+                + "-" + std::to_string(m_lev_idx_bounds.max);
+  }
+
+  std::string compute_long_name () const override {
+    const auto ln = m_field.long_name();
+    if (ln.empty() or full_column()) {
+      return ln;
+    }
+    if (single_level()) {
+      return ln + " at " + level_label() + " (0-based)";
+    }
+    return ln + (m_average ? " averaged over " : " summed over ") + level_label() + " (0-based)";
+  }
+
+  std::string cell_method () const override {
+    const auto lev = vert_dim_name();
+    // CF allows a free-form comment in parentheses after the method
+    const std::string comment = full_column() ? "" : " (" + level_label() + ", 0-based)";
+    if (single_level() and (m_average or not m_use_weight)) {
+      return lev + ": point" + comment;
+    }
+    return lev + (m_average ? ": mean" : ": sum") + comment;
+  }
+
   void set_field_impl (const Field& f) override {
     const auto& fl = f.layout();
     if (fl.has_dim_name("lev")) {

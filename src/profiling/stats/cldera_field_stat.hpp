@@ -2,12 +2,15 @@
 #define CLDERA_FIELD_STAT_HPP
 
 #include "profiling/cldera_field.hpp"
+#include "profiling/cldera_profiling_types.hpp"
 
 #include "timing/cldera_timing_session.hpp"
 
 #include <ekat/util/ekat_factory.hpp>
 #include <ekat/ekat_parameter_list.hpp>
 #include <ekat/mpi/ekat_comm.hpp>
+
+#include <sstream>
 
 namespace cldera {
 
@@ -59,6 +62,39 @@ public:
   virtual void create_stat_field ();
 
 protected:
+  // ------------------ Metadata of the stat field ------------------ //
+  // These are used by set_stat_metadata to fill the attributes of m_stat_field
+  // (units, long_name, history, cell_methods, source_field), which end up as
+  // NetCDF variable attributes in the output files.
+
+  // Units of the stat. Default: same as the input field. Return "" if unknown.
+  virtual std::string compute_units () const { return m_field.units(); }
+
+  // Long name of the stat. Default: same as the input field. Return "" if unknown.
+  virtual std::string compute_long_name () const { return m_field.long_name(); }
+
+  // Short description of the operation, including its key parameters,
+  // e.g. "vertical_contraction[levels=0-71, weight=pdel, average]".
+  virtual std::string describe () const { return type(); }
+
+  // CF cell_methods entry for this operation (e.g. "lev: mean"), or "".
+  virtual std::string cell_method () const { return ""; }
+
+  // Sets units/long_name/history/cell_methods/source_field on m_stat_field.
+  // Called at the end of create_stat_field (derived classes overriding
+  // create_stat_field must call it, directly or via the base method).
+  void set_stat_metadata ();
+
+  // CF cell_methods entry for a reduction over all the dims of the input
+  // field, e.g. "ncol: lev: mean"
+  std::string all_dims_cell_method (const std::string& op) const {
+    std::string cm;
+    for (const auto& n : m_field.layout().names()) {
+      cm += n + ": ";
+    }
+    return cm.empty() ? cm : cm + op;
+  }
+
   // Some stats REQUIRE all aux fields to be present, while others can compute
   // an aux field if missing. Hence, we cannot check that all names in
   // get_aux_fields_names() are present in the map passed to set_aux_fields(),
@@ -98,6 +134,30 @@ void FieldStat::set_aux_fields (const Fs&... fields) {
     aux_fs[f.name()] = f;
   }
   set_aux_fields(aux_fs);
+}
+
+// Product of two unit strings ("K" x "Pa" -> "K Pa").
+// If either is unknown (empty), the result is unknown (empty).
+inline std::string multiply_units (const std::string& a, const std::string& b) {
+  if (a.empty() or b.empty()) return "";
+  return a + " " + b;
+}
+
+// Append one entry to a cell_methods string. Per CF, entries are separated
+// by a single space only (no ';' or ','), e.g.
+//   "lev: mean ncol: mean where mask_glb time: mean"
+// Empty entries are skipped.
+inline std::string append_cell_method (const std::string& cm, const std::string& entry) {
+  if (entry.empty()) return cm;
+  return cm.empty() ? entry : cm + " " + entry;
+}
+
+// Format bounds as "[min,max]" for stat descriptions
+template<typename T>
+inline std::string bounds_str (const Bounds<T>& b) {
+  std::ostringstream ss;
+  ss << "[" << b.min << "," << b.max << "]";
+  return ss.str();
 }
 
 // ================= FACTORY for stat creation ================== //

@@ -19,6 +19,9 @@ public:
   { /* Nothing to do here */ }
 
   std::string type () const override { return "global_avg"; }
+protected:
+  std::string cell_method () const override { return all_dims_cell_method("mean"); }
+public:
 
 protected:
   // NOTE: unlike global max/min/sum, we don't support IntType,

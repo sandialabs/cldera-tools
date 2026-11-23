@@ -60,6 +60,13 @@ void cldera_set_field_part_data_nonconst_c (
 
 void cldera_set_field_writable_c (const char*& name);
 
+// Set string metadata (written as NetCDF attributes) for a field.
+// Empty strings are ignored. Must be called before stats are created
+// (i.e., before cldera_commit_all_fields), since stats inherit these.
+void cldera_set_field_metadata_c (const char*& name,
+                                  const char*& units,
+                                  const char*& long_name);
+
 // Tell the SAI writer (if any) whether the target field is stored bottom-up
 // (EAM alt_data, flipped later by extfrc_set) or top-down (model order).
 void cldera_set_sai_storage_bottom_up_c (const bool bottom_up);

@@ -13,6 +13,9 @@ module cldera_interface_mod
             cldera_set_sai_storage_bottom_up, cldera_has_sai_writer, &
             cldera_get_controller_output
 
+  ! Field metadata (units/long_name), written as NetCDF attributes
+  public :: cldera_set_field_metadata
+
   integer :: iulog = output_unit
   logical :: masterproc = .false.
 
@@ -231,6 +234,30 @@ contains
     fname_c = f2c(fname)
     call cldera_set_field_writable_c(c_loc(fname_c))
   end subroutine cldera_set_field_writable
+
+  ! Set units and/or long_name of a field. These are written as NetCDF
+  ! attributes for the field (if saved) and inherited by all its stats.
+  ! Must be called after cldera_add_(partitioned_)field, and before
+  ! cldera_commit_all_fields (when the stats are created).
+  ! Strings longer than max_str_len-1 are truncated.
+  subroutine cldera_set_field_metadata (fname, units, long_name)
+    use iso_c_binding, only: c_char, c_loc
+    use cldera_interface_f2c_mod, only: cldera_set_field_metadata_c
+    character (len=*), intent(in) :: fname
+    character (len=*), intent(in), optional :: units, long_name
+    character (kind=c_char, len=max_str_len), target :: fname_c, units_c, long_name_c
+
+    fname_c = f2c(fname)
+    units_c = f2c("")
+    long_name_c = f2c("")
+    if (present(units)) then
+      units_c = f2c(units(1:min(len_trim(units),max_str_len-1)))
+    endif
+    if (present(long_name)) then
+      long_name_c = f2c(long_name(1:min(len_trim(long_name),max_str_len-1)))
+    endif
+    call cldera_set_field_metadata_c(c_loc(fname_c),c_loc(units_c),c_loc(long_name_c))
+  end subroutine cldera_set_field_metadata
 
   ! BMW: tell the cldera SAI writer whether its target array is stored bottom-up
   !      (EAM tracer_data file%alt_data=.true.) or top-down (model order)

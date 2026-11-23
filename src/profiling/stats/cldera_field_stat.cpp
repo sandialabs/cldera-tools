@@ -48,6 +48,47 @@ create_stat_field () {
       " - stat name: " + name() + "\n");
   m_stat_field = Field (name(), stat_layout(m_field.layout()), DataAccess::Copy, stat_data_type());
   m_stat_field.commit();
+  set_stat_metadata();
+}
+
+void FieldStat::
+set_stat_metadata () {
+  // Units: explicit override from the stat params, or computed by the stat
+  const auto units = m_params.isParameter("units")
+                   ? m_params.get<std::string>("units")
+                   : compute_units();
+  if (not units.empty()) {
+    m_stat_field.set_attribute("units",units);
+  }
+
+  // Long name: explicit override, or computed by the stat
+  const auto long_name = m_params.isParameter("long_name")
+                       ? m_params.get<std::string>("long_name")
+                       : compute_long_name();
+  if (not long_name.empty()) {
+    m_stat_field.set_attribute("long_name",long_name);
+  }
+
+  // Name of the original (host app) field. If the input is itself a stat,
+  // it already carries this attribute.
+  m_stat_field.set_attribute("source_field",
+                             m_field.get_attribute("source_field",m_field.name()));
+
+  // History: chain of operations. If the input is a stat, it already has a
+  // history of the form "<name> = <ops>", so we nest its <ops> part.
+  std::string input_ops = m_field.name();
+  if (m_field.has_attribute("history")) {
+    const auto& h = m_field.get_attribute("history");
+    const auto pos = h.find(" = ");
+    input_ops = pos==std::string::npos ? h : h.substr(pos+3);
+  }
+  m_stat_field.set_attribute("history",name() + " = " + describe() + "(" + input_ops + ")");
+
+  // CF cell_methods: append this operation to the input's cell methods
+  const auto cm = append_cell_method(m_field.get_attribute("cell_methods"),cell_method());
+  if (not cm.empty()) {
+    m_stat_field.set_attribute("cell_methods",cm);
+  }
 }
 
 // Compute the stat field

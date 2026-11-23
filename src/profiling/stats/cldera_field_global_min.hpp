@@ -14,6 +14,9 @@ public:
                   const ekat::ParameterList& pl);
 
   std::string type () const override { return "global_min"; }
+protected:
+  std::string cell_method () const override { return all_dims_cell_method("minimum"); }
+public:
 
 protected:
   void compute_impl () override;

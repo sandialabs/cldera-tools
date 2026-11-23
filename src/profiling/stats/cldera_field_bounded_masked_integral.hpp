@@ -15,6 +15,9 @@ public:
 
 protected:
 
+  // Add the valid bounds (if any) to the masked_integral description
+  std::string describe () const override;
+
   void compute_impl () override;
 
   template<typename T, int N>

@@ -41,6 +41,21 @@ public:
     m_outer->create_stat_field();
     m_stat_field = m_outer->get_stat_field();
     m_stat_field.rename(m_name);
+
+    // The outer stat field already carries the metadata of the whole chain
+    // (the inner stat field is the outer's input). Fix the name in the
+    // history ("<outer_name> = ops" -> "<pipe_name> = ops"), and apply
+    // units/long_name overrides given at the pipe level, if any.
+    auto h = m_stat_field.get_attribute("history");
+    const auto pos = h.find(" = ");
+    if (pos!=std::string::npos) {
+      m_stat_field.set_attribute("history",m_name + h.substr(pos));
+    }
+    for (const auto& att : {"units","long_name"}) {
+      if (m_params.isParameter(att)) {
+        m_stat_field.set_attribute(att,m_params.get<std::string>(att));
+      }
+    }
   }
 
   std::vector<std::string> get_aux_fields_names () const {

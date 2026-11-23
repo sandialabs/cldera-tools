@@ -57,6 +57,12 @@ module cldera_interface_f2c_mod
       type(c_ptr), intent(in) :: fname
     end subroutine cldera_set_field_writable_c
 
+    ! Set units/long_name metadata of a field (written as NetCDF attributes)
+    subroutine cldera_set_field_metadata_c (fname, units, long_name) bind(c)
+      use iso_c_binding, only: c_ptr
+      type(c_ptr), intent(in) :: fname, units, long_name
+    end subroutine cldera_set_field_metadata_c
+
     ! Tell the SAI writer the vertical storage order of its target field
     subroutine cldera_set_sai_storage_bottom_up_c (bottom_up) bind(c)
       use iso_c_binding, only: c_bool

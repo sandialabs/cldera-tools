@@ -16,6 +16,13 @@ public:
   FieldBounded (const ekat::Comm& comm, const ekat::ParameterList& pl);
 
   std::string type () const override { return "bounded"; }
+protected:
+  std::string describe () const override {
+    std::ostringstream ss;
+    ss << type() << "[bounds=" << bounds_str(m_bounds) << ", fill=" << m_mask_val << "]";
+    return ss.str();
+  }
+public:
 
   FieldLayout stat_layout (const FieldLayout& field_layout) const override {
     return field_layout;

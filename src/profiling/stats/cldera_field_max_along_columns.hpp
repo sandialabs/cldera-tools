@@ -15,6 +15,9 @@ public:
                         const ekat::ParameterList& pl);
 
   std::string type () const override { return "max_along_columns"; }
+protected:
+  std::string cell_method () const override { return m_axis_name + ": maximum"; }
+public:
 
 protected:
   void compute_impl () override;

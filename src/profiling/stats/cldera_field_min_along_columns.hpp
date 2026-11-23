@@ -15,6 +15,9 @@ public:
                         const ekat::ParameterList& pl);
 
   std::string type () const override { return "min_along_columns"; }
+protected:
+  std::string cell_method () const override { return m_axis_name + ": minimum"; }
+public:
 
 protected:
   void compute_impl () override;

@@ -307,4 +307,29 @@ TEST_CASE ("field") {
     cp.commit();
     REQUIRE_NOTHROW (cp.deep_copy(1.0));
   }
+
+  SECTION ("attributes") {
+    std::vector<Real> data (6,1.0);
+    Field f ("f",{2,3},{"lev","ncol"},data.data());
+    REQUIRE (f.units()=="");
+    REQUIRE (not f.has_attribute("units"));
+    f.set_attribute("units","K");
+    f.set_attribute("long_name","temperature");
+    REQUIRE (f.units()=="K");
+    REQUIRE (f.long_name()=="temperature");
+    REQUIRE (f.get_attribute("missing","dflt")=="dflt");
+
+    // Shallow copies, read-only copies, and clones keep the attributes
+    Field g = f;
+    REQUIRE (g.units()=="K");
+    REQUIRE (f.read_only().long_name()=="temperature");
+    REQUIRE (f.clone().units()=="K");
+    REQUIRE (f.clone().attributes()==f.attributes());
+
+    // Attributes are metadata: they can be set on read-only fields too
+    auto ro = f.read_only();
+    REQUIRE_NOTHROW (ro.set_attribute("units","degC"));
+    REQUIRE (ro.units()=="degC");
+    REQUIRE (f.units()=="K"); // Attributes are not shared between copies
+  }
 }

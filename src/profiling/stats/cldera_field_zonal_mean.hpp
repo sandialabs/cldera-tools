@@ -17,6 +17,13 @@ public:
   FieldZonalMean (const ekat::Comm& comm, const ekat::ParameterList& pl);
 
   std::string type () const override { return "zonal_mean"; }
+protected:
+  std::string describe () const override {
+    return type() + "[lat_bounds=" + bounds_str(m_lat_bounds)
+                  + ", level_bounds=" + bounds_str(m_lev_bounds) + ", area weighted]";
+  }
+  std::string cell_method () const override { return "ncol: mean"; }
+public:
 
   std::vector<std::string> get_aux_fields_names () const override {
     return {"lat", "area"};

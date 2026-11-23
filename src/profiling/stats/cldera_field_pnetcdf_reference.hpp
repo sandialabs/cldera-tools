@@ -35,6 +35,19 @@ public:
 
   std::string type() const override { return "pnetcdf_reference"; }
 
+protected:
+  std::string describe () const override {
+    std::ostringstream ss;
+    ss << type() << "[file=" << m_pnetcdf_filename
+       << ", reference=" << m_ref_field_name
+       << ", deviation=" << m_ref_deviation_name
+       << ", lat_bounds=" << bounds_str(m_lat_bounds)
+       << ", lon_bounds=" << bounds_str(m_lon_bounds)
+       << ", fill=" << m_mask_val << "]";
+    return ss.str();
+  }
+public:
+
   FieldLayout stat_layout (const FieldLayout& fl) const { return fl; }
 
   void reset () {

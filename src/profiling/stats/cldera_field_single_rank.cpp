@@ -50,6 +50,7 @@ create_stat_field () {
 
   // commit the data, which allocates everything and finishes setup
   m_stat_field.commit();
+  set_stat_metadata();
 
   // make sure this is only one part at most when we're done
   EKAT_REQUIRE_MSG (m_stat_field.nparts() <= 1,

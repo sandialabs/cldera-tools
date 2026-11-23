@@ -329,6 +329,25 @@ void cldera_set_field_writable_c (const char*& name)
   archive.get_field(name).set_read_only(false);
 }
 
+void cldera_set_field_metadata_c (const char*& name,
+                                  const char*& units,
+                                  const char*& long_name)
+{
+  auto& c = get_curr_context();
+  if (not c.inited()) { return; }
+
+  auto& archive = c.get<ProfilingArchive>("archive");
+  auto& f = archive.get_field(name);
+  const std::string u (units);
+  const std::string ln (long_name);
+  if (not u.empty()) {
+    f.set_attribute("units",u);
+  }
+  if (not ln.empty()) {
+    f.set_attribute("long_name",ln);
+  }
+}
+
 void cldera_set_sai_storage_bottom_up_c (const bool bottom_up)
 {
   auto& c = get_curr_context();

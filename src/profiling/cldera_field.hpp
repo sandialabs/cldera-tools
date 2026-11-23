@@ -8,6 +8,7 @@
 
 #include <vector>
 #include <string>
+#include <map>
 
 namespace cldera
 {
@@ -90,6 +91,25 @@ public:
   Field& operator= (const Field& src) = default;
 
   const std::string& name () const { return m_name; }
+
+  // String metadata (e.g., units, long_name, history), written as NetCDF
+  // variable attributes. These are pure metadata, so they can be set at any
+  // time, regardless of commit status or writability.
+  using attr_map_t = std::map<std::string,std::string>;
+  void set_attribute (const std::string& att_name, const std::string& value) {
+    m_attributes[att_name] = value;
+  }
+  std::string get_attribute (const std::string& att_name,
+                             const std::string& default_value = "") const {
+    auto it = m_attributes.find(att_name);
+    return it==m_attributes.end() ? default_value : it->second;
+  }
+  bool has_attribute (const std::string& att_name) const {
+    return m_attributes.count(att_name)==1;
+  }
+  const attr_map_t& attributes () const { return m_attributes; }
+  std::string units     () const { return get_attribute("units"); }
+  std::string long_name () const { return get_attribute("long_name"); }
 
   // Get rank-global (not partitioned) and part layouts
   const FieldLayout& layout () const { return m_layout; }
@@ -223,6 +243,9 @@ private:
   // Store data as a vector of char pointers for each part
   std::vector<view_1d_host<const char>>   m_data;
   std::vector<view_1d_host<      char>>   m_data_nonconst;
+
+  // String metadata (see set_attribute)
+  attr_map_t        m_attributes;
 };
 
 // =================== IMPLEMENTATION =================== //

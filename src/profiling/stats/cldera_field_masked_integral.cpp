@@ -59,6 +59,51 @@ stat_layout (const FieldLayout& fl) const
   return FieldLayout(dims,names);
 }
 
+std::string FieldMaskedIntegral::
+compute_units () const
+{
+  if (m_output_mask_field) {
+    return "1";
+  }
+  // With average=true the integral is divided by the weight integral, so the
+  // units are preserved. Otherwise, a weighted sum has units field*weight.
+  if (m_use_weight and not m_average) {
+    const auto& wname = m_params.get<std::string>("weight_field");
+    const auto wunits = m_aux_fields.count(wname)==1 ? m_aux_fields.at(wname).units() : "";
+    return multiply_units(m_field.units(),wunits);
+  }
+  return m_field.units();
+}
+
+std::string FieldMaskedIntegral::
+describe () const
+{
+  const auto& mask_name = m_params.get<std::string>("mask_field");
+  std::string d = type() + "[mask=" + mask_name;
+  if (m_params.isParameter("mask_file_name")) {
+    d += " from " + m_params.get<std::string>("mask_file_name");
+  }
+  if (m_output_mask_field) {
+    return d + ", output mask field]";
+  }
+  if (m_use_weight) {
+    d += ", weight=" + m_params.get<std::string>("weight_field");
+  }
+  d += m_average ? ", average]" : ", sum]";
+  return d;
+}
+
+std::string FieldMaskedIntegral::
+cell_method () const
+{
+  if (m_output_mask_field or m_mask_field.layout().rank()==0) {
+    return "";
+  }
+  const auto& masked_dim = m_mask_field.layout().names()[0];
+  return masked_dim + (m_average ? ": mean" : ": sum")
+       + " where " + m_params.get<std::string>("mask_field");
+}
+
 void FieldMaskedIntegral::
 set_aux_fields_impl ()
 {

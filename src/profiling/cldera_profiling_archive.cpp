@@ -2,6 +2,7 @@
 #include "profiling/stats/cldera_field_stat.hpp"
 #include "profiling/cldera_mpi_timing_wrappers.hpp"
 #include "timing/cldera_timing_session.hpp"
+#include "cldera_version.h"
 
 #include <ekat/io/ekat_yaml.hpp>
 #include <ekat/ekat_parameter_list.hpp>
@@ -10,8 +11,33 @@
 
 #include <numeric>
 #include <fstream>
+#include <ctime>
+#include <cstdio>
 
 namespace cldera {
+
+namespace {
+
+// Write all (non-empty) string attributes of a field as attributes of var 'vname'
+void write_field_attributes (const io::pnetcdf::NCFile& file,
+                             const std::string& vname,
+                             const Field::attr_map_t& atts)
+{
+  for (const auto& it : atts) {
+    if (not it.second.empty()) {
+      io::pnetcdf::set_att(file,it.first,vname,it.second);
+    }
+  }
+}
+
+std::string iso_date_time (const TimeStamp& t) {
+  char buf[32];
+  std::snprintf(buf,sizeof(buf),"%04d-%02d-%02d %02d:%02d:%02d",
+                t.year(),t.month(),t.day(),t.hour(),t.min(),t.sec());
+  return buf;
+}
+
+} // anonymous namespace
 
 ProfilingArchive::
 ProfilingArchive(const ekat::Comm& comm,
@@ -81,10 +107,20 @@ setup_output_file (const int istream)
 
   auto& file = *m_output_files[istream];
 
+  const int avg_size = m_time_avg_window_size[istream];
+  const bool averaged = avg_size>1;
+
   // Add time dimension
   io::pnetcdf::add_time (file,"double");
 
-  if (m_time_avg_window_size[istream]>1) {
+  // NOTE: TimeStamp differences (used to compute the time values) count
+  //       leap days, so the time axis follows the proleptic gregorian calendar.
+  //       Decoding with this calendar recovers the exact model dates.
+  io::pnetcdf::set_att(file,"long_name","time",std::string("time"));
+  io::pnetcdf::set_att(file,"units","time","days since " + iso_date_time(m_case_t0));
+  io::pnetcdf::set_att(file,"calendar","time",std::string("proleptic_gregorian"));
+
+  if (averaged) {
     io::pnetcdf::add_dim(file, "dim2", 2);
     // We save the start/end of each averaging window
     io::pnetcdf::add_var (file,
@@ -92,12 +128,31 @@ setup_output_file (const int istream)
                           io::pnetcdf::get_io_dtype_name<Real>(),
                           {"dim2"},
                           true);
+    io::pnetcdf::set_att(file,"bounds","time",std::string("time_bounds"));
+    io::pnetcdf::set_att(file,"long_name","time_bounds",std::string("start and end of the time averaging window"));
+    io::pnetcdf::set_att(file,"units","time_bounds","days since " + iso_date_time(m_case_t0));
+    io::pnetcdf::set_att(file,"note","time",std::string("time is the start of the time averaging window"));
 
-    io::pnetcdf::set_att(file,"averaging_window_size","NC_GLOBAL",m_time_avg_window_size[istream]);
+    io::pnetcdf::set_att(file,"averaging_window_size","NC_GLOBAL",avg_size);
   }
 
   io::pnetcdf::set_att(file,"start_date","NC_GLOBAL",m_case_t0.ymd());
   io::pnetcdf::set_att(file,"start_time","NC_GLOBAL",m_case_t0.tod());
+
+  // Global metadata. All ranks must pass the same attribute values, so
+  // broadcast the creation time from root.
+  long long now = static_cast<long long>(std::time(nullptr));
+  m_comm.broadcast(&now,1,m_comm.root_rank());
+  const std::time_t now_t = static_cast<std::time_t>(now);
+  char now_str[32];
+  std::strftime(now_str,sizeof(now_str),"%Y-%m-%d %H:%M:%S UTC",std::gmtime(&now_t));
+  io::pnetcdf::set_att(file,"Conventions","NC_GLOBAL",std::string("CF-1.8"));
+  io::pnetcdf::set_att(file,"source","NC_GLOBAL",std::string("E3SM EAM online statistics computed by cldera-tools"));
+  io::pnetcdf::set_att(file,"history","NC_GLOBAL",
+      std::string(now_str) + ": created by cldera-tools " + CLDERA_VERSION
+      + " (git sha " + CLDERA_GIT_SHA + ")"
+      + (averaged ? ", time averages over " + std::to_string(avg_size) + " timesteps"
+                  : std::string(", instantaneous values")));
 
   for (const auto& it1 : m_fields_stats[istream]) {
     for (const auto& it2 : it1.second) {
@@ -129,6 +184,16 @@ setup_output_file (const int istream)
                             io_dtype,
                             stat.layout().names(),
                             true);
+
+      // Metadata. Time sampling is a property of the stream, so add it here.
+      auto atts = stat.attributes();
+      const std::string time_cm = averaged ? "time: mean" : "time: point";
+      auto& cm = atts["cell_methods"];
+      cm = append_cell_method(cm,time_cm);
+      if (averaged) {
+        atts["history"] += "; time mean over " + std::to_string(avg_size) + " timesteps";
+      }
+      write_field_attributes(file,stat.name(),atts);
     }
   }
 
@@ -145,6 +210,7 @@ setup_output_file (const int istream)
         //       over MPI.
         io::pnetcdf::add_dim (file, "ncol", get_field(n).layout().size(),true);
         io::pnetcdf::add_var (file, n, io::pnetcdf::get_io_dtype_name<Real>(),{"ncol"},false);
+        write_field_attributes(file,n,get_field(n).attributes());
         non_stat_fields_to_write.push_back(n);
       }
     }
@@ -167,8 +233,10 @@ setup_output_file (const int istream)
       Kokkos::deep_copy(proc_rank.view_nonconst<int>(),m_comm.rank());
     }
     io::pnetcdf::add_var (file, "proc_rank", io::pnetcdf::get_io_dtype_name<int>(),{"ncol"},false);
+    io::pnetcdf::set_att(file,"long_name","proc_rank",std::string("MPI rank owning the column"));
 
     io::pnetcdf::add_var (file, "col_gids", io::pnetcdf::get_io_dtype_name<int>(),{"ncol"},false);
+    io::pnetcdf::set_att(file,"long_name","col_gids",std::string("global index of the column in the host model grid"));
 
     non_stat_fields_to_write.push_back("proc_rank");
     non_stat_fields_to_write.push_back("col_gids");

@@ -15,6 +15,9 @@ public:
                   const ekat::ParameterList& pl);
 
   std::string type () const override { return "global_sum"; }
+protected:
+  std::string cell_method () const override { return all_dims_cell_method("sum"); }
+public:
 
 protected:
   void compute_impl () override;

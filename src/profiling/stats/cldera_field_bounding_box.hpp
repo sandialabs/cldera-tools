@@ -15,6 +15,16 @@ public:
                     const ekat::ParameterList& pl);
 
   std::string type () const override { return "bounding_box"; }
+protected:
+  std::string describe () const override {
+    std::ostringstream ss;
+    ss << type() << "[lat_bounds=" << bounds_str(m_lat_bounds)
+       << ", lon_bounds=" << bounds_str(m_lon_bounds)
+       << ", level_bounds=" << bounds_str(m_lev_bounds)
+       << ", fill=" << m_mask_val << "]";
+    return ss.str();
+  }
+public:
 
   FieldLayout stat_layout (const FieldLayout& field_layout) const override {
     return field_layout;

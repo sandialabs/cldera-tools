@@ -15,6 +15,9 @@ public:
                         const ekat::ParameterList& params);
 
   std::string type () const override { return "sum_along_columns"; }
+protected:
+  std::string cell_method () const override { return m_axis_name + ": sum"; }
+public:
 
   void create_stat_field () override;
 protected:

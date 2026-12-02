@@ -26,12 +26,14 @@ AnnualMeanAccumulator (const ekat::Comm& comm,
                        const std::string& file_prefix,
                        const bool restart_required,
                        const TimeStamp& case_t0,
-                       const TimeStamp& run_t0)
+                       const TimeStamp& run_t0,
+                       const TimeStamp& history_start)
  : m_comm (comm)
  , m_names (stat_names)
  , m_prefix (file_prefix)
  , m_case_t0 (case_t0)
  , m_run_t0 (run_t0)
+ , m_history_start (history_start)
 {
   for (const auto& n : m_names) {
     StatAccum s;
@@ -39,21 +41,28 @@ AnnualMeanAccumulator (const ekat::Comm& comm,
     m_stats.push_back(s);
   }
 
-  // Decide collectively whether a restart file is needed and present, so that ALL ranks
-  // error out together (only root reads the file).
-  const bool at_case_start = (m_run_t0==m_case_t0);
+  // BMW: history (the restart file) is needed only if this run starts AFTER the first
+  //      sample that a feedback decision uses (Jan 1 00:00 of the year before the first
+  //      feedback year, see Controller::get_annual_history_start). This uses the run start
+  //      (the model date this job integrates from), not the case start: for branch/hybrid
+  //      runs E3SM reports the refcase start as the case start.
+  //      Decide collectively whether the file is needed and present, so that ALL ranks
+  //      error out together (only root reads the file).
+  const bool needs_history = m_history_start < m_run_t0;
   const auto fname = restart_file_name(m_run_t0);
   int found = 0;
-  if (m_comm.am_i_root() and not at_case_start) {
+  if (m_comm.am_i_root() and needs_history) {
     found = std::ifstream(fname).good() ? 1 : 0;
   }
   m_comm.broadcast(&found,1,m_comm.root_rank());
-  EKAT_REQUIRE_MSG (at_case_start or found==1 or not restart_required,
-      "[AnnualMean] Error! This run does not start at the case start, but the annual-mean\n"
-      "  restart file for the run start time was not found.\n"
-      " - expected file: " + fname + "\n"
-      " - case start   : " + m_case_t0.to_string() + "\n"
-      " - run start    : " + m_run_t0.to_string() + "\n"
+  EKAT_REQUIRE_MSG (not needs_history or found==1 or not restart_required,
+      "[AnnualMean] Error! This run starts after the start of the annual-mean history that\n"
+      "  the feedback controller needs, but the annual-mean restart file for the run start\n"
+      "  time was not found.\n"
+      " - expected file : " + fname + "\n"
+      " - history start : " + m_history_start.to_string() + " (Jan 1 of the year before the first feedback year)\n"
+      " - run start     : " + m_run_t0.to_string() + "\n"
+      " - case start    : " + m_case_t0.to_string() + "\n"
       "  The file is written at the end of every run and at every Jan 1. If you restarted\n"
       "  from a restart time that is neither, the annual mean of the current year is lost.\n"
       "  Set 'Annual Mean Restart Required: false' to start with no history (the current\n"
@@ -61,15 +70,17 @@ AnnualMeanAccumulator (const ekat::Comm& comm,
 
   if (not m_comm.am_i_root()) return;
 
-  if (at_case_start) {
-    printf(" [CLDERA] AnnualMean: run starts at the case start (%s); starting with no history.\n",
-           m_run_t0.to_string().c_str());
+  if (not needs_history) {
+    printf(" [CLDERA] AnnualMean: run starts at %s, not after the history start %s;\n"
+           " [CLDERA]   no annual-mean history needed, starting empty.\n",
+           m_run_t0.to_string().c_str(), m_history_start.to_string().c_str());
     return;
   }
   if (found==1) {
     read_restart(fname);
   } else {
-    printf(" [CLDERA] AnnualMean WARNING: restart file '%s' not found; starting with no history.\n",
+    printf(" [CLDERA] AnnualMean WARNING: restart file '%s' not found; starting with no history\n"
+           " [CLDERA]   ('Annual Mean Restart Required: false').\n",
            fname.c_str());
   }
 }

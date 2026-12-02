@@ -127,7 +127,11 @@ void cldera_init_c (const char*& context_name,
       auto& p = c.get_params();
       const auto prefix = p.get<std::string>("Annual Mean Restart File Prefix","cldera_annual_mean.rst");
       const bool required = p.get<bool>("Annual Mean Restart Required",true);
-      c.create<AnnualMeanAccumulator>("annual_mean",comm,fb_stats,prefix,required,case_t0,run_t0);
+      // BMW: history is needed only for runs that start after this time (see
+      //      Controller::get_annual_history_start); independent of the case start, so that
+      //      the first run of a branch/hybrid case does not ask for a restart file.
+      const auto hist_start = ctrl.get_annual_history_start();
+      c.create<AnnualMeanAccumulator>("annual_mean",comm,fb_stats,prefix,required,case_t0,run_t0,hist_start);
     }
 
     // BMW: if the context yaml has an 'SAI Writer' sublist, create the C++ writer that

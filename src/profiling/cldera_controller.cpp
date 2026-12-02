@@ -50,6 +50,24 @@ get_feedback_stats() const
   return names;
 }
 
+TimeStamp Controller::
+get_annual_history_start() const
+{
+  // BMW: the first year whose annual mean a feedback decision can use is the year before
+  //      the first feedback year ('Feedback Start Year', else the controller start year).
+  //      Decisions are taken on Jan 1, so the accumulator needs samples from Jan 1 00:00 of
+  //      that year on. A run that starts at or before this time needs no history.
+  int fb_year = -1;
+  for (const auto& c : m_controllers) {
+    if (c.type=="constant" or c.stat.empty()) continue;
+    const int y = c.fb_start_year>=0 ? c.fb_start_year : m_start_time.year();
+    if (fb_year<0 or y<fb_year) fb_year = y;
+  }
+  EKAT_REQUIRE_MSG (fb_year>=0,
+      "[Controller::get_annual_history_start] Error! No feedback (non-constant) controllers.\n");
+  return TimeStamp((fb_year-1)*10000 + 101, 0);
+}
+
 void Controller::
 init(const ekat::ParameterList& params)
 {

@@ -104,6 +104,12 @@ public:
   // appearance. cldera-tools accumulates their annual means.
   vos_t get_feedback_stats() const;
 
+  // Jan 1 00:00 of the first year whose annual mean a feedback decision uses, i.e. the year
+  // before the earliest 'Feedback Start Year' (default: the controller start year). The
+  // annual-mean accumulator needs history only for runs that start after this time.
+  // Requires at least one non-constant controller.
+  TimeStamp get_annual_history_start() const;
+
   // getting injection definitions
   const vos_t get_inj_names() { return m_inj_names; }
   const vod_t get_inj_lats() { return m_inj_lats; }

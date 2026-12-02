@@ -29,7 +29,10 @@ namespace cldera {
  *   Naming the file by the restart time (like E3SM restart files) means that re-running
  *   from an older restart picks up the matching accumulator file.
  *
- *   - If the run starts at the case start (startup/branch/hybrid), no file is read.
+ *   - history_start (from Controller::get_annual_history_start) is Jan 1 00:00 of the
+ *     first year whose mean a feedback decision uses. A run that starts at or before it
+ *     (the first run of a startup, branch or hybrid case) needs no history: no file is read.
+ *     The case start is NOT used for this, since branch/hybrid runs report the refcase start.
  *   - Otherwise the file for the run start time must exist (unless 'required' is false,
  *     in which case the accumulator starts empty, with a warning).
  *   - The file is checked for continuity: its last sample must be at most 2 steps
@@ -60,7 +63,8 @@ public:
                          const std::string& file_prefix,
                          const bool restart_required,
                          const TimeStamp& case_t0,
-                         const TimeStamp& run_t0);
+                         const TimeStamp& run_t0,
+                         const TimeStamp& history_start);
 
   // Add one sample of every stat (same order as stat_names). Closes the open year
   // if t is in a later year.
@@ -75,6 +79,7 @@ public:
   bool   has_samples () const { return m_has_last; }
   const TimeStamp& last_time () const { return m_last; }
   const std::string& loaded_file () const { return m_loaded_file; }
+  const TimeStamp& history_start () const { return m_history_start; }
   std::string restart_file_name (const TimeStamp& t) const;
 
 private:
@@ -84,7 +89,7 @@ private:
   std::vector<std::string> m_names;
   std::vector<StatAccum>   m_stats;
   std::string              m_prefix;
-  TimeStamp                m_case_t0, m_run_t0;
+  TimeStamp                m_case_t0, m_run_t0, m_history_start;
 
   double    m_dt = std::numeric_limits<double>::quiet_NaN();  // [s], smallest sample spacing seen
   TimeStamp m_last;            // time of the last sample

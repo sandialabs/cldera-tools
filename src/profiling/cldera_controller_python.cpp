@@ -266,6 +266,7 @@ void call_python_controller_hook (ProfilingContext& c,
       }
       annual["dt_seconds"] = am.dt_seconds();
       annual["restart_file_read"] = am.loaded_file();
+      annual["history_start"] = am.history_start().to_string();
     }
     stats_dict["__annual__"] = annual;
 

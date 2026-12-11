@@ -65,6 +65,15 @@ struct ControllerDef {
   double min_out = 0.0;
   double max_out = std::numeric_limits<double>::quiet_NaN();
   double min_coverage = 0.99;
+
+  // BMW Dec 2026 (ARISE-like controller, Type "ARISE"): one controller entry drives all
+  // injection sites. It names one feedback stat per objective (T0, T1, T2 = the
+  // legendre_projection stats of TREFHT, orders 0..2) in 'Stats', and its numeric settings
+  // (gains, targets, feedforward, ramp, M matrix ...) are passed to Python unchanged in
+  // 'arise_params' (the ARISE algorithm itself lives in sctrctrl/arise.py). For this type
+  // 'stat' is the first of 'stats' and 'gains' is empty.
+  std::vector<std::string> stats;
+  std::map<std::string,std::vector<double>> arise_params;
 };
 
 class Controller

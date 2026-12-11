@@ -6,6 +6,7 @@
 #include <catch2/catch.hpp>
 
 #include <map>
+#include <cmath>
 
 TEST_CASE ("stats_tests") {
   using namespace cldera;
@@ -300,4 +301,60 @@ TEST_CASE ("stats_tests") {
         REQUIRE (zonal_mean_expected[i]==zonal_mean_field.data<Real>()[i]);
     }
   }
+}
+
+// BMW Dec 2026 (ARISE): legendre_projection = sum f P_n(sin lat) area / sum area
+TEST_CASE ("legendre_projection") {
+  using namespace cldera;
+  timing::TimingSession::instance().toggle_session(false);
+  register_stats();
+  ekat::Comm comm(MPI_COMM_WORLD);
+  TimeStamp time(20220915,43000);
+
+  // 6 columns in 2 parts; lat in radians, as registered by EAM
+  constexpr int ncol = 6;
+  constexpr int nparts = 2;
+  constexpr int psize = ncol/nparts;
+  const Real lat_data[]  = {-1.2, -0.5, 0.0, 0.3, 0.9, 1.4};
+  const Real area_data[] = { 0.4,  1.0, 1.2, 1.1, 0.7, 0.2};
+  const Real f_data[]    = {250., 280., 300., 295., 270., 240.};
+
+  Field lat("lat", {ncol}, {"ncol"}, nparts, 0);
+  Field area("area", {ncol}, {"ncol"}, nparts, 0);
+  Field f("TREFHT", {ncol}, {"ncol"}, nparts, 0);
+  for (int p=0; p<nparts; ++p) {
+    lat.set_part_extent(p,psize);   lat.set_part_data(p,&lat_data[p*psize]);
+    area.set_part_extent(p,psize);  area.set_part_data(p,&area_data[p*psize]);
+    f.set_part_extent(p,psize);     f.set_part_data(p,&f_data[p*psize]);
+  }
+  lat.commit(); area.commit(); f.commit();
+
+  Real atot = 0;
+  for (int i=0; i<ncol; ++i) atot += area_data[i];
+
+  for (int n=0; n<=2; ++n) {
+    ekat::ParameterList pl("T" + std::to_string(n));
+    pl.set<int>("order",n);
+    auto stat = StatFactory::instance().create("legendre_projection",comm,pl);
+    stat->set_field(f);
+    REQUIRE_THROWS(stat->create_stat_field()); // aux fields required first
+    stat->set_aux_fields(lat, area);
+    stat->create_stat_field();
+    const auto sf = stat->compute(time);
+    REQUIRE (sf.layout().size()==1);
+
+    Real expected = 0;
+    for (int i=0; i<ncol; ++i) {
+      const Real x = std::sin(lat_data[i]);
+      const Real Pn = n==0 ? 1.0 : (n==1 ? x : 0.5*(3*x*x-1));
+      expected += f_data[i]*Pn*area_data[i];
+    }
+    expected /= atot;
+    REQUIRE (std::abs(sf.data<Real>()[0] - expected) <= 1e-12*std::abs(f_data[0]));
+  }
+
+  // order must be 0, 1 or 2
+  ekat::ParameterList bad("bad");
+  bad.set<int>("order",3);
+  REQUIRE_THROWS(StatFactory::instance().create("legendre_projection",comm,bad));
 }

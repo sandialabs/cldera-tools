@@ -12,6 +12,7 @@
 #include "cldera_field_bounding_box.hpp"
 #include "cldera_field_pnetcdf_reference.hpp"
 #include "cldera_field_zonal_mean.hpp"
+#include "cldera_field_legendre_projection.hpp"
 #include "cldera_field_vertical_contraction.hpp"
 #include "cldera_field_stat_pipe.hpp"
 #include "cldera_field_masked_integral.hpp"
@@ -38,6 +39,8 @@ void register_stats ()
   factory.register_product("bounded",&create_stat<FieldBounded>);
   factory.register_product("bounding_box",&create_stat<FieldBoundingBox>);
   factory.register_product("zonal_mean",&create_stat<FieldZonalMean>);
+  // BMW Dec 2026 (ARISE): T0/T1/T2 = <f P_n(sin lat)>, area-weighted
+  factory.register_product("legendre_projection",&create_stat<FieldLegendreProjection>);
 
   factory.register_product("pnetcdf_reference",&create_stat<FieldPnetcdfReference>);
   factory.register_product("vertical_contraction",&create_stat<FieldVerticalContraction>);

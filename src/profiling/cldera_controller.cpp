@@ -43,8 +43,12 @@ get_feedback_stats() const
     // Only P/PI/... controllers use feedback. Constant controllers may name a stat just
     // to have it logged; that does not need annual means.
     if (c.type=="constant" or c.stat.empty()) continue;
-    if (std::find(names.begin(),names.end(),c.stat)==names.end()) {
-      names.push_back(c.stat);
+    // BMW Dec 2026: an ARISE controller uses all of its 'Stats' (T0, T1, T2)
+    const vos_t mine = c.type=="ARISE" ? c.stats : vos_t{c.stat};
+    for (const auto& s : mine) {
+      if (std::find(names.begin(),names.end(),s)==names.end()) {
+        names.push_back(s);
+      }
     }
   }
   return names;
@@ -183,10 +187,66 @@ init(const ekat::ParameterList& params)
       // TODO: this needs to be updated if using MPC
       auto ctrl_type = ctrl_def.get<std::string>("Type");
       EKAT_REQUIRE_MSG(
-        ctrl_type == "constant" || ctrl_type == "P" || ctrl_type == "PI" || ctrl_type == "PD" || ctrl_type == "PID",
-        "Invalid controller type for definition \"" + ctrl_name + "\" must be one of: P, PI, PD, PID"
+        ctrl_type == "constant" || ctrl_type == "P" || ctrl_type == "PI" || ctrl_type == "PD" || ctrl_type == "PID"
+        || ctrl_type == "ARISE",
+        "Invalid controller type for definition \"" + ctrl_name + "\" must be one of: constant, P, PI, PD, PID, ARISE"
       );
       cdef.type = ctrl_type;
+
+      // BMW Dec 2026: ARISE-like controller (see ControllerDef). One entry drives all sites:
+      //   Type: ARISE
+      //   Field: TREFHT
+      //   Stats: [TREFHT_T0, TREFHT_T1, TREFHT_T2]     (one scalar stat per objective)
+      //   Parameters: {name: number or list of numbers, ...}   (passed to Python as is)
+      if (ctrl_type == "ARISE") {
+        auto ctrl_field = ctrl_def.get<std::string>("Field");
+        EKAT_REQUIRE_MSG(
+          std::find(prof_fields.begin(), prof_fields.end(), ctrl_field) != prof_fields.end(),
+          "Controller field \"" + ctrl_field + "\" not found in tracked fields"
+        );
+        auto field_stats = params.sublist(ctrl_field).get<vos_t>("Compute Stats");
+        cdef.field = ctrl_field;
+        cdef.stats = ctrl_def.get<vos_t>("Stats");
+        EKAT_REQUIRE_MSG (cdef.stats.size()>=1,
+            "[Controller] Error! ARISE controller \"" + ctrl_name + "\" needs at least one entry in 'Stats'.\n");
+        for (const auto& s : cdef.stats) {
+          EKAT_REQUIRE_MSG(
+            std::find(field_stats.begin(), field_stats.end(), s) != field_stats.end(),
+            "Invalid controller statistic \"" + s + "\" for tracked field \"" + ctrl_field + "\"\n"
+          );
+        }
+        cdef.stat = cdef.stats[0];
+        if (ctrl_def.isParameter("Feedback Start Year")) {
+          cdef.fb_start_year = ctrl_def.get<int>("Feedback Start Year");
+        }
+        if (ctrl_def.isParameter("Minimum Annual Coverage")) {
+          cdef.min_coverage = get_real(ctrl_def,"Minimum Annual Coverage");
+          EKAT_REQUIRE_MSG (cdef.min_coverage>0 and cdef.min_coverage<=1,
+              "[Controller] Error! 'Minimum Annual Coverage' must be in (0,1].\n");
+        }
+        if (ctrl_def.isSublist("Parameters")) {
+          const auto& apl = ctrl_def.sublist("Parameters");
+          for (auto pt = apl.params_names_cbegin(); pt != apl.params_names_cend(); ++pt) {
+            const std::string& pname = *pt;
+            vod_t v;
+            if (apl.isType<int>(pname)) {
+              v.push_back(apl.get<int>(pname));
+            } else if (apl.isType<double>(pname)) {
+              v.push_back(apl.get<double>(pname));
+            } else if (apl.isType<std::vector<int>>(pname)) {
+              for (int x : apl.get<std::vector<int>>(pname)) v.push_back(x);
+            } else if (apl.isType<vod_t>(pname)) {
+              v = apl.get<vod_t>(pname);
+            } else {
+              EKAT_ERROR_MSG ("[Controller] Error! ARISE parameter '" + pname + "' of controller \""
+                  + ctrl_name + "\" must be a number or a list of numbers.\n");
+            }
+            cdef.arise_params[pname] = v;
+          }
+        }
+        m_controllers.push_back(cdef);
+        continue;
+      }
 
       // simple constant controller for debugging
       if (ctrl_type  == "constant") {
@@ -340,7 +400,28 @@ init(const ekat::ParameterList& params)
 
   // transfer function definitions
   // TODO: generalize to a transfer function for each control interval?
-  if (ctrl_params.isSublist("Transfer Function")) {
+  // BMW Dec 2026: an ARISE controller computes the per-site rates itself (M F^-1 l in
+  // Python), so it needs no Transfer Function. It must then be the only controller in
+  // each interval.
+  const bool has_arise = std::any_of(m_controllers.begin(), m_controllers.end(),
+                                     [](const ControllerDef& c){ return c.type=="ARISE"; });
+  if (has_arise) {
+    std::map<std::string,int> counts;
+    for (const auto& c : m_controllers) counts[c.interval] += 1;
+    for (const auto& kv : counts) {
+      EKAT_REQUIRE_MSG (kv.second==1,
+          "[Controller] Error! An ARISE controller must be the only controller in its interval.\n"
+          " - interval '" + kv.first + "' has " + std::to_string(kv.second) + " controllers.\n");
+    }
+    for (const auto& c : m_controllers) {
+      EKAT_REQUIRE_MSG (c.type=="ARISE" or c.type=="constant",
+          "[Controller] Error! An ARISE controller cannot be combined with P/PI controllers.\n");
+    }
+    // Optional TF (ignored by the ARISE path); fill with zeros so the bindings stay valid
+    for (size_t i=0; i<m_inj_names.size(); ++i) {
+      m_inj_transfer_funcs.push_back(vod_t(1,0.0));
+    }
+  } else if (ctrl_params.isSublist("Transfer Function")) {
     auto tf_defs = ctrl_params.sublist("Transfer Function");
 
     int tf_size;

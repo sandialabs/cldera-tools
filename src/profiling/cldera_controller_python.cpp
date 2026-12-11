@@ -105,7 +105,10 @@ PYBIND11_EMBEDDED_MODULE(sctrctrl_bindings, m) {
     .def_readonly("fb_start_year", &cldera::ControllerDef::fb_start_year)
     .def_readonly("min_out", &cldera::ControllerDef::min_out)
     .def_readonly("max_out", &cldera::ControllerDef::max_out)
-    .def_readonly("min_coverage", &cldera::ControllerDef::min_coverage);
+    .def_readonly("min_coverage", &cldera::ControllerDef::min_coverage)
+    // BMW Dec 2026 (ARISE): feedback stats (T0, T1, T2) and the numeric parameters
+    .def_readonly("stats", &cldera::ControllerDef::stats)
+    .def_readonly("arise_params", &cldera::ControllerDef::arise_params);
 
   py::class_<cldera::FieldSingleRank, std::shared_ptr<cldera::FieldSingleRank>>(m, "FieldSingleRank")
     .def("name", &cldera::FieldSingleRank::name)

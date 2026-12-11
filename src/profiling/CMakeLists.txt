@@ -47,6 +47,7 @@ add_library (cldera-profiling
     stats/cldera_field_min_along_columns.cpp
     stats/cldera_field_sum_along_columns.cpp
     stats/cldera_field_zonal_mean.cpp
+    stats/cldera_field_legendre_projection.cpp
 )
 set (MODULES_DIR ${CMAKE_CURRENT_BINARY_DIR}/profiling_modules)
 set_target_properties(cldera-profiling PROPERTIES
@@ -103,6 +104,7 @@ set (CLDERA_PROFILING_HEADERS
   stats/cldera_field_sum_along_columns.hpp
   stats/cldera_field_vertical_contraction.hpp
   stats/cldera_field_zonal_mean.hpp
+  stats/cldera_field_legendre_projection.hpp
   stats/cldera_register_stats.hpp
   utils/cldera_subview_utils.hpp
 )
